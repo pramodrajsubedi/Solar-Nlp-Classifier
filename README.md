@@ -1,38 +1,19 @@
-# Space Physics NLP Classifier
+# Space Science Abstract Classifier
 
-A scientific text classification system fine-tuned on arXiv abstracts to classify space physics literature into four domain categories — deployed as a live REST API.
+SciBERT fine-tuned to classify arXiv titles and abstracts into four space-science categories: Earth Planetary, Geophysics, Solar Stellar and Space Physics. Published on the Hugging Face Hub with a model card.
 
-| | |
-|---|---|
-| **REST API** | https://solar-nlp-classifier.onrender.com/docs |
-| **HuggingFace Model** | https://huggingface.co/prsubedi/solar-nlp-classifier |
+**[Model](https://huggingface.co/prsubedi/solar-nlp-classifier)** · **[Notebook](notebooks/solar_nlp.ipynb)**
 
 ---
 
-## What it does
+## Results
 
-| Layer | Description |
-|---|---|
-| Data collection | Fetches arXiv abstracts via the arXiv API across 4 space science categories |
-| Preprocessing | Deduplication, length filtering, stratified train/val/test split |
-| Baseline | TF-IDF + Logistic Regression benchmark |
-| Fine-tuning | SciBERT (`allenai/scibert_scivocab_uncased`) fine-tuned for sequence classification |
-| REST API | FastAPI endpoint returning label, confidence, and per-class scores |
-| Deployment | Dockerized, deployed on Render with CI/CD via GitHub Actions |
-
----
-
-## Model Performance
-
-5-fold stratified cross-validation on 1,091 arXiv abstracts.
+Evaluated once on a held-out test set of 219 abstracts (stratified split, seed 42). The checkpoint was selected on a separate 88-abstract validation set.
 
 | Metric | Score |
 |---|---|
-| Test Accuracy | **0.86** |
-| Macro F1 | **0.86** |
-| Val Accuracy | 0.886 |
-
-**Per-class results:**
+| Accuracy | 0.86 |
+| Macro F1 | 0.86 |
 
 | Class | Precision | Recall | F1 | Support |
 |---|---|---|---|---|
@@ -40,152 +21,84 @@ A scientific text classification system fine-tuned on arXiv abstracts to classif
 | Geophysics | 0.94 | 0.89 | 0.92 | 57 |
 | Solar Stellar | 0.88 | 0.88 | 0.88 | 58 |
 | Space Physics | 0.79 | 0.95 | 0.86 | 60 |
+| Macro average | 0.87 | 0.85 | 0.86 | 219 |
 
-> SciBERT outperformed DistilBERT by +3% accuracy and +6% on Geophysics F1, validating the use of a science-domain pre-trained model over a general-purpose one.
+![Confusion matrix](docs/confusion_matrix.png)
 
----
-
-## REST API
-
-Built with FastAPI, containerized with Docker, deployed on Render.
-
-```bash
-curl -X POST https://solar-nlp-classifier.onrender.com/classify \
-  -H "Content-Type: application/json" \
-  -d '{
-    "text": "Solar flare observed in active region 12345. X-class flare with strong EUV emission and associated CME detected by LASCO."
-  }'
-```
-
-**Response:**
-```json
-{
-  "label": "Solar Stellar",
-  "confidence": 0.7664,
-  "all_scores": {
-    "Earth Planetary": 0.0469,
-    "Geophysics": 0.0380,
-    "Solar Stellar": 0.7664,
-    "Space Physics": 0.1487
-  }
-}
-```
+**Error analysis.** Earth Planetary is the weakest class: 30 of 44 correct, with 6 predicted as Solar Stellar, 6 as Space Physics and 2 as Geophysics. Space Physics is over-predicted (72 predictions for 60 true examples). Earth Planetary also lost the most records to deduplication (80 of 300, see below), which points to heavy overlap with the categories fetched before it. That link was not tested.
 
 ---
 
-## MLOps
+## Data
 
-| Component | Tool |
-|---|---|
-| API framework | FastAPI |
-| Containerization | Docker |
-| Model hosting | HuggingFace Hub |
-| Deployment | Render (free tier) |
-| CI/CD | GitHub Actions — runs tests and builds Docker image on every push |
+Collected from the arXiv API on 2026-10-02: the 300 most recent papers (newest first) for each category. Text is title + abstract.
 
----
+| Class | arXiv category | Retrieved | Kept |
+|---|---|---|---|
+| Space Physics | physics.space-ph | 300 | 300 |
+| Solar Stellar | astro-ph.SR | 300 | 286 |
+| Earth Planetary | astro-ph.EP | 300 | 220 |
+| Geophysics | physics.geo-ph | 300 | 285 |
+| **Total** | | **1,200** | **1,091** |
 
-## Dataset
-
-| Property | Value |
-|---|---|
-| Source | arXiv API |
-| Total records | 1,091 |
-| Classes | 4 |
-| Train / Val / Test | 784 / 88 / 219 |
-| Text format | Title + Abstract |
-
-**Class distribution:**
-
-| Class | arXiv Category | Count |
-|---|---|---|
-| Space Physics | physics.space-ph | 300 |
-| Solar Stellar | astro-ph.SR | 286 |
-| Geophysics | physics.geo-ph | 285 |
-| Earth Planetary | astro-ph.EP | 220 |
-
-> Labels are author-assigned arXiv taxonomy tags — not inferred or manually annotated.
+- Labels are the category each paper was retrieved under, not hand annotation.
+- Exact-text duplicates were dropped, keeping the first-fetched copy (fetch order: Space Physics, Solar Stellar, Earth Planetary, Geophysics). The cause of the 109 duplicates was not checked; papers cross-listed under several categories are the likely explanation. For such papers the label depends on fetch order, not content.
+- Split (seed 42): 784 train / 88 validation / 219 test.
+- Re-running the collection returns different papers because the feed moves. The exact training file is `data/solar_events.csv`.
 
 ---
 
-## Architecture
+## Training
 
-```
-arXiv API
-    │
-    ▼
-fetch_data.py         ← Fetches abstracts across 4 categories
-    │
-    ▼
-solar_events.csv      ← 1,091 labeled text records
-    │
-    ▼
-train.ipynb           ← SciBERT fine-tuning on T4 GPU (Google Colab)
-    │
-    ▼
-solar_nlp_model/      ← Saved model + tokenizer + label encoder
-    │
-    ├── HuggingFace Hub   ← Model hosted at prsubedi/solar-nlp-classifier
-    │
-    ▼
-api/main.py           ← FastAPI REST endpoint
-    │
-    ▼
-Dockerfile            ← Containerized deployment
-    │
-    ▼
-Render                ← Live public API
-```
-
----
-
-## Training Details
-
-| Parameter | Value |
+| Setting | Value |
 |---|---|
 | Base model | allenai/scibert_scivocab_uncased |
 | Epochs | 5 |
 | Batch size | 16 |
 | Learning rate | 2e-5 |
-| Max token length | 512 |
-| Hardware | Google Colab T4 GPU |
-| Training time | ~4 minutes |
-| Optimizer | AdamW |
-| Weight decay | 0.01 |
-| Warmup steps | 50 |
+| Warmup steps / weight decay | 50 / 0.01 |
+| Max sequence length | 512 |
+| Precision / hardware | fp16, single T4 GPU (Google Colab) |
+| Training time | about 4 minutes |
+| Checkpoint selection | lowest validation loss (epoch 5) |
 
 ---
 
-## Why SciBERT over DistilBERT
+## Use the model
 
-| Model | Test Accuracy | Macro F1 | Confidence (sample) |
-|---|---|---|---|
-| DistilBERT | 0.83 | 0.83 | 0.667 |
-| **SciBERT** | **0.86** | **0.86** | **0.766** |
+```python
+from transformers import pipeline
 
-SciBERT was pre-trained on 1.14M scientific papers from Semantic Scholar. For domain-specific scientific text, it consistently outperforms general-purpose models trained on Wikipedia and books.
-
----
-
-## Stack
-
-| Tool | Role |
-|---|---|
-| Python 3.10+ | Core language |
-| HuggingFace Transformers | SciBERT fine-tuning and inference |
-| PyTorch | Training backend |
-| scikit-learn | Label encoding, train/test split, evaluation |
-| FastAPI | REST API with Pydantic validation |
-| Docker | Containerized deployment |
-| GitHub Actions | CI/CD — automated tests and Docker build on every push |
-| Render | Live cloud deployment |
-| HuggingFace Hub | Model hosting |
-| Google Colab | T4 GPU training environment |
-| arXiv API | Training data source |
+clf = pipeline("text-classification", model="prsubedi/solar-nlp-classifier")
+clf("We present a model for predicting CME arrival time from coronagraph data.",
+    top_k=None, truncation=True, max_length=512)
+```
 
 ---
 
-## Author
+## Repository
 
-**Pramod Raj Subedi**
-[LinkedIn](https://www.linkedin.com/in/pramodrajsubedi/)
+```
+notebooks/solar_nlp.ipynb    data collection + training (Colab, T4 GPU)
+data/solar_events.csv        the 1,091 texts used for training
+docs/confusion_matrix.png    test-set confusion matrix
+scripts/                     model card and the script that publishes it to the Hugging Face Hub
+api/ + Dockerfile            FastAPI + Docker service (render.yaml for Render)
+.github/workflows/ci.yml     tests and Docker build on every push
+```
+
+The `api/` service is deployed on Render with a `/health` endpoint, and `/classify` returns HTTP 501 pointing to the model page. This repo does not host inference: Hugging Face now requires a paid plan for Gradio and Docker Spaces, so the model is used from the Hub with the snippet above.
+
+---
+
+## Limitations
+
+- Labels come from retrieval category, not annotation. For cross-listed papers the label depends on fetch order, so Space Physics, Solar Stellar and Earth Planetary overlap.
+- The data is a snapshot of the most recent papers per category (October 2026) and skews toward current topics.
+- Trained on title + abstract text; short event reports or full-text passages are out of distribution.
+- 1,091 examples and a single random split, so expect a few points of variance on another split.
+- Earth Planetary recall is 0.68.
+
+---
+
+**Pramod Raj Subedi** · [LinkedIn](https://www.linkedin.com/in/pramodrajsubedi/)

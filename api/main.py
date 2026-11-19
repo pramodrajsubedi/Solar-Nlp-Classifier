@@ -1,22 +1,18 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-app = FastAPI(title="Space Physics NLP Classifier", version="2.0.0")
+MODEL_URL = "https://huggingface.co/prsubedi/solar-nlp-classifier"
+
+app = FastAPI(title="Space Science Abstract Classifier", version="2.0.0")
 
 
 class TextInput(BaseModel):
     text: str
 
 
-class ClassificationOutput(BaseModel):
-    label:      str
-    confidence: float
-    message:    str
-
-
 @app.get("/")
 def root():
-    return {"message": "Space Physics NLP Classifier is running"}
+    return {"message": "Space Science Abstract Classifier service is running", "model": MODEL_URL}
 
 
 @app.get("/health")
@@ -24,10 +20,9 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/classify", response_model=ClassificationOutput)
+@app.post("/classify")
 def classify(data: TextInput):
-    return ClassificationOutput(
-        label="Solar Stellar",
-        confidence=0.7664,
-        message="Full model inference available locally. Render free tier does not support 1.5GB SciBERT. See GitHub for full implementation.",
+    raise HTTPException(
+        status_code=501,
+        detail=f"Inference is not hosted on this service. Load the model from {MODEL_URL}",
     )

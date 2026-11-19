@@ -1,6 +1,5 @@
-# Model weights
-models/model.safetensors
-models/training_args.bin
+# Model weights live on the Hugging Face Hub, not in this repo
+models/
 
 # Python
 __pycache__/
@@ -12,21 +11,19 @@ dist/
 build/
 .eggs/
 
-# Environment
+# Environment and secrets
 .env
-.venv
+.venv/
 venv/
 env/
 
 # Jupyter
 .ipynb_checkpoints/
-notebooks/.ipynb_checkpoints/
 
 # OS
 .DS_Store
 Thumbs.db
 
-# Data
-data/solar_events.csv
-
-scripts/
+# notebook
+notebooks/distilbert_comparison.ipynb
+.vscode/
