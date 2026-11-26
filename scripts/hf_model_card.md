@@ -85,4 +85,4 @@ Earth Planetary: 30 of 44 correct; 6 predicted as Solar Stellar, 6 as Space Phys
 
 ## Author
 
-Pramod Raj Subedi. [LinkedIn](https://www.linkedin.com/in/pramodrajsubedi/)
+Pramod Raj Subedi. [GitHub](https://github.com/pramodrajsubedi/Solar-Nlp-Classifier)
